@@ -246,6 +246,9 @@ def _parse_player_row_div(player_cell, stat_cells: list) -> dict:
             agent = img.attributes.get("title", "") or img.attributes.get("alt", "")
 
     stats: dict[str, str] = {}
+    # Per-side values: VLR puts the attack (mod-t) and defense (mod-ct) numbers
+    # next to the both-sides one in every stat cell.
+    side_stats: dict[str, dict[str, str]] = {"t": {}, "ct": {}}
     kills = deaths = assists = ""
     for cell in stat_cells:
         cls = cell.attributes.get("class", "") or ""
@@ -266,6 +269,10 @@ def _parse_player_row_div(player_cell, stat_cells: list) -> dict:
                     deaths = val
                 elif kdc == "assists":
                     assists = val
+                for side in ("t", "ct"):
+                    el = ks.css_first(f".side.mod-{side}")
+                    if el is not None and kdc:
+                        side_stats[side][kdc] = el.text(strip=True)
             continue
 
         data_col = cell.attributes.get("data-col", "")
@@ -276,6 +283,26 @@ def _parse_player_row_div(player_cell, stat_cells: list) -> dict:
             stats[data_col] = both.text(strip=True)
         else:
             stats[data_col] = cell.text(strip=True)
+        for side in ("t", "ct"):
+            el = cell.css_first(f".side.mod-{side}")
+            if el is not None:
+                side_stats[side][data_col] = el.text(strip=True)
+
+    def _side(d: dict[str, str]) -> dict[str, str]:
+        return {
+            "rating": d.get("rating2", ""),
+            "acs": d.get("acs", ""),
+            "kills": d.get("kills", ""),
+            "deaths": d.get("deaths", ""),
+            "assists": d.get("assists", ""),
+            "kd_diff": d.get("kd-diff", ""),
+            "kast": d.get("kast", ""),
+            "adr": d.get("adr", ""),
+            "hs_pct": d.get("hsp", ""),
+            "fk": d.get("fb", ""),
+            "fd": d.get("fd", ""),
+            "fk_diff": d.get("fk-diff", ""),
+        }
 
     return {
         "name": player_name,
@@ -292,6 +319,9 @@ def _parse_player_row_div(player_cell, stat_cells: list) -> dict:
         "fk": stats.get("fb", ""),
         "fd": stats.get("fd", ""),
         "fk_diff": stats.get("fk-diff", ""),
+        # Only when VLR shows the split (it does for played maps).
+        **({"attack": _side(side_stats["t"]), "defense": _side(side_stats["ct"])}
+           if side_stats["t"] or side_stats["ct"] else {}),
     }
 
 

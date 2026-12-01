@@ -421,3 +421,35 @@ async def test_vlr_match_detail_uses_empty_team_id_when_header_link_is_missing(m
     assert teams[0]["id"] == "100"
     assert teams[1]["id"] == ""
     cache_manager.clear_all()
+
+
+def test_player_row_reads_attack_and_defense_sides():
+    """Each stat cell carries both-sides, attack (mod-t) and defense (mod-ct)."""
+    from selectolax.lexbor import LexborHTMLParser
+
+    from api.scrapers.match_detail.parsers import _parse_player_row_div
+
+    def sq(col, b, t, ct):
+        return (f'<div class="ovw-cell" data-col="{col}"><span class="stats-sq">'
+                f'<span class="side mod-both">{b}</span><span class="side mod-t">{t}</span>'
+                f'<span class="side mod-ct">{ct}</span></span></div>')
+
+    def kda(col, b, t, ct):
+        return (f'<span class="ovw-kda-stat" data-col="{col}"><span class="side mod-both">{b}</span>'
+                f'<span class="side mod-t">{t}</span><span class="side mod-ct">{ct}</span></span>')
+
+    html = (
+        '<div class="ovw-cell mod-player"><div class="ovw-player-name text-of">deidames</div></div>'
+        + sq("rating2", "0.83", "2.06", "0.21") + sq("acs", "196", "355", "117")
+        + '<div class="ovw-cell mod-kda"><span class="stats-sq mod-kda">'
+        + kda("kills", "13", "9", "4") + kda("deaths", "16", "4", "12") + kda("assists", "2", "0", "2")
+        + "</span></div>"
+        + sq("kast", "61%", "67%", "58%") + sq("adr", "120", "190", "85") + sq("fb", "2", "1", "1")
+    )
+    cells = LexborHTMLParser(html).css(".ovw-cell")
+    p = _parse_player_row_div(cells[0], cells[1:])
+    assert p["rating"] == "0.83" and p["kills"] == "13"
+    assert p["attack"]["rating"] == "2.06" and p["defense"]["rating"] == "0.21"
+    assert p["attack"]["kills"] == "9" and p["defense"]["deaths"] == "12"
+    assert p["attack"]["kast"] == "67%" and p["defense"]["adr"] == "85"
+    assert p["attack"]["fk"] == "1"
